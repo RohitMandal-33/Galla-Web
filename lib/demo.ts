@@ -1,6 +1,7 @@
 import type { Business, InventoryItem, Invoice, Party, Transaction } from './types'
 
 export const DEMO_COOKIE_NAME = 'galla_demo_mode'
+const DEMO_STORE_KEY = 'galla_demo_store_v2'
 
 export const DEMO_USER = {
   id: 'demo-user-id',
@@ -32,7 +33,7 @@ export function disableDemoMode(): void {
   if (typeof window === 'undefined') return
   document.cookie = `${DEMO_COOKIE_NAME}=; path=/; max-age=0; SameSite=Strict; Secure`
   localStorage.removeItem(DEMO_COOKIE_NAME)
-  localStorage.removeItem('galla_demo_store_v1')
+  localStorage.removeItem(DEMO_STORE_KEY)
 }
 
 // ── Initial Mock Data ────────────────────────────────────────────────────────
@@ -217,7 +218,7 @@ const INITIAL_TRANSACTIONS: Transaction[] = [
     inventory_item_id: null,
     direction: 'money_in',
     amount_minor: 120000, // NPR 1,200
-    category: 'Sales',
+    category: 'Payment Received',
     note: 'Udhaar collection (cash payment)',
     is_credit: false,
     is_adjustment: false,
@@ -357,7 +358,7 @@ const INITIAL_TRANSACTIONS: Transaction[] = [
     inventory_item_id: null,
     direction: 'money_in',
     amount_minor: 250000, // NPR 2,500
-    category: 'Sales',
+    category: 'Payment Received',
     note: 'Khata repayment received via eSewa',
     is_credit: false,
     is_adjustment: false,
@@ -417,7 +418,7 @@ const INITIAL_TRANSACTIONS: Transaction[] = [
     inventory_item_id: null,
     direction: 'money_in',
     amount_minor: 150000, // NPR 1,500
-    category: 'Sales',
+    category: 'Payment Received',
     note: 'Tea stall weekly settlement',
     is_credit: false,
     is_adjustment: false,
@@ -467,6 +468,11 @@ const INITIAL_INVOICES: Invoice[] = [
     paid_amount_minor: 0,
     status: 'unpaid',
     notes: 'Monthly grain & ration delivery supply',
+    demo_lines: [
+      { description: 'Basmati Rice (25kg Bag)', quantity: 1, unit_price_minor: 265000 },
+      { description: 'Chana Dal Premium (1kg)', quantity: 4, unit_price_minor: 16500 },
+      { description: 'Delivery to shop', quantity: 1, unit_price_minor: 14000 },
+    ],
     created_at: timeOffset(5),
     updated_at: timeOffset(5),
     deleted_at: null,
@@ -493,7 +499,7 @@ export function getDemoStore(): DemoStore {
     }
   }
 
-  const raw = localStorage.getItem('galla_demo_store_v1')
+  const raw = localStorage.getItem(DEMO_STORE_KEY)
   if (raw) {
     try {
       return JSON.parse(raw) as DemoStore
@@ -509,13 +515,13 @@ export function getDemoStore(): DemoStore {
     transactions: INITIAL_TRANSACTIONS,
     invoices: INITIAL_INVOICES,
   }
-  localStorage.setItem('galla_demo_store_v1', JSON.stringify(fresh))
+  localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(fresh))
   return fresh
 }
 
 export function saveDemoStore(store: DemoStore): void {
   if (typeof window === 'undefined') return
-  localStorage.setItem('galla_demo_store_v1', JSON.stringify(store))
+  localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(store))
   window.dispatchEvent(new Event('galla-demo-data-changed'))
 }
 
@@ -536,7 +542,7 @@ export function resetDemoStore(): DemoStore {
     transactions: INITIAL_TRANSACTIONS,
     invoices: INITIAL_INVOICES,
   }
-  localStorage.setItem('galla_demo_store_v1', JSON.stringify(fresh))
+  localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(fresh))
   window.dispatchEvent(new Event('galla-demo-data-changed'))
   return fresh
 }

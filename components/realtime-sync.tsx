@@ -1,55 +1,45 @@
 'use client'
 
 import { useEffect } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
+import { createClient } from '@/lib/supabase'
+import { isDemoMode } from '@/lib/demo'
+
+const TABLES: { table: string; column: string }[] = [
+  { table: 'transactions', column: 'business_id' },
+  { table: 'parties', column: 'business_id' },
+  { table: 'inventory_items', column: 'business_id' },
+  { table: 'invoices', column: 'business_id' },
+  { table: 'reconciliations', column: 'business_id' },
+  { table: 'businesses', column: 'id' },
+]
 
 /**
- * Subscribes to Supabase Postgres changes for all tables that mobile syncs.
- * Instead of router.refresh() (which only re-runs server components and does
- * not update client-side React state), we dispatch a CustomEvent that every
- * viewmodel already listens for via the 'galla-demo-data-changed' / new
- * 'galla-sync' pattern.
+ * The app's one realtime subscription. Any change to this business's rows (from this tab,
+ * another tab or the mobile app) fires a single debounced 'galla-sync' window event, which
+ * every viewmodel listens for and reloads on.
  */
 export function RealtimeSync({ userId }: { userId: string | null | undefined }) {
   useEffect(() => {
-    if (!userId) return
+    if (!userId || isDemoMode()) return
 
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    )
+    const supabase = createClient()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // One write often touches two tables (a transaction and a balance): reload once
+    const notify = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => window.dispatchEvent(new Event('galla-sync')), 250)
+    }
 
-    const notify = () => window.dispatchEvent(new Event('galla-sync'))
+    let channel = supabase.channel(`galla_web_live_sync_${userId}`)
+    for (const { table, column } of TABLES) {
+      channel = channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `${column}=eq.${userId}` }, notify)
+    }
+    channel.subscribe()
 
-    const channel = supabase
-      .channel(`galla_web_live_sync_${userId}`)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'transactions',
-        filter: `business_id=eq.${userId}`,
-      }, notify)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'parties',
-        filter: `business_id=eq.${userId}`,
-      }, notify)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'inventory_items',
-        filter: `business_id=eq.${userId}`,
-      }, notify)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'invoices',
-        filter: `business_id=eq.${userId}`,
-      }, notify)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'businesses',
-        filter: `id=eq.${userId}`,
-      }, notify)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'reconciliations',
-        filter: `business_id=eq.${userId}`,
-      }, notify)
-      .subscribe()
-
-    return () => { supabase.removeChannel(channel) }
+    return () => {
+      clearTimeout(timer)
+      supabase.removeChannel(channel)
+    }
   }, [userId])
 
   return null

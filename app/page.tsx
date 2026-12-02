@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { BarChart3, Boxes, FileText, LayoutDashboard, WalletCards } from 'lucide-react'
+import { BarChart3, Boxes, FileText, LayoutDashboard, Plus, WalletCards } from 'lucide-react'
 import { useSupabase } from '@/lib/supabase-provider'
 import { useBusinessViewModel } from '@/lib/viewmodels/useBusiness'
 import { Sidebar, type NavKey } from '@/components/Sidebar'
@@ -28,6 +28,9 @@ const navItems: { label: NavKey; icon: typeof LayoutDashboard }[] = [
   { label: 'Reports', icon: BarChart3 },
 ]
 
+/** Tell every screen to reload (they all listen for this; realtime fires it too) */
+const refreshAll = () => window.dispatchEvent(new Event('galla-sync'))
+
 export default function Page() {
   const { user, loading: authLoading } = useSupabase()
   const { toggleTheme } = useTheme()
@@ -39,51 +42,49 @@ export default function Page() {
   const [showQuickAdd, setShowQuickAdd] = useState(false)
   const [showReconcile, setShowReconcile] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
-  const [query, setQuery] = useState('')
-  const [refreshKey, setRefreshKey] = useState(0)
+  // Set by search and notifications to open a specific party or item
+  const [khataFocus, setKhataFocus] = useState<string | null>(null)
+  const [stockSearch, setStockSearch] = useState<string | null>(null)
 
-  // Keyboard shortcuts:
-  // N = Quick Add
-  // [ = Toggle Sidebar Collapse
-  // ? = Open Shortcuts Modal
-  // T = Toggle Theme
+  const modalOpen = showQuickAdd || showReconcile || showShortcuts
+
+  // Single-key shortcuts: N = add, [ = sidebar, ? = shortcuts, T = theme.
+  // Ignored while typing, with modifier keys (⌘T is the browser's), or when a dialog is open.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const inInput = document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA'
-      if (inInput) return
-
-      if (e.key === 'n' || e.key === 'N') {
-        setShowQuickAdd(true)
-      } else if (e.key === '[') {
-        setSidebarCollapsed(prev => !prev)
-      } else if (e.key === '?') {
-        setShowShortcuts(prev => !prev)
-      } else if (e.key === 't' || e.key === 'T') {
-        toggleTheme()
-      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (e.key === '?') { setShowShortcuts(prev => !prev); return }
+      if (modalOpen || document.querySelector('.modal-backdrop')) return
+      if (e.key === 'n' || e.key === 'N') setShowQuickAdd(true)
+      else if (e.key === '[') setSidebarCollapsed(prev => !prev)
+      else if (e.key === 't' || e.key === 'T') toggleTheme()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [toggleTheme])
+  }, [toggleTheme, modalOpen])
 
   if (authLoading) {
-    return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}><Spinner /></div>
+    return <div className="app-loading"><Spinner /></div>
   }
+
+  const openParty = (id: string) => { setKhataFocus(id); push('Khata') }
+  const openItem = (name: string) => { setStockSearch(name); push('Stock') }
 
   const page = (() => {
     switch (active) {
       case 'Pulse':
         return (
           <Dashboard
-            key={refreshKey}
             onAdd={() => setShowQuickAdd(true)}
             onReconcile={() => setShowReconcile(true)}
             onNavigate={k => push(k as NavKey)}
             business={business}
           />
         )
-      case 'Khata': return <Khata business={business} />
-      case 'Stock': return <Stock business={business} />
+      case 'Khata': return <Khata business={business} focusPartyId={khataFocus} />
+      case 'Stock': return <Stock business={business} initialSearch={stockSearch} />
       case 'Invoices': return <Invoices business={business} />
       case 'Reports': return <Reports business={business} />
       case 'Settings': return <Settings business={business} onBusinessUpdate={setBusiness} />
@@ -107,11 +108,12 @@ export default function Page() {
       <div className="main-shell">
         <Topbar
           onMenu={() => setMenuOpen(prev => !prev)}
-          query={query}
-          setQuery={setQuery}
           business={business}
           collapsed={sidebarCollapsed}
           onToggleSidebar={() => setSidebarCollapsed(prev => !prev)}
+          onOpenParty={openParty}
+          onOpenItem={openItem}
+          onNavigate={key => push(key)}
         />
         <main>
           <div key={active} className={`main-view-container anim-${navDirection}`}>
@@ -120,24 +122,39 @@ export default function Page() {
         </main>
       </div>
 
+      {/* Phone navigation: the main screens plus the most common action */}
+      <nav className="bottom-nav" aria-label="Main">
+        {navItems.slice(0, 2).map(({ label, icon: Icon }) => (
+          <button key={label} className={active === label ? 'active' : ''} aria-current={active === label ? 'page' : undefined} onClick={() => push(label)}>
+            <Icon size={20} /><span>{label}</span>
+          </button>
+        ))}
+        <button className="bottom-nav-add" onClick={() => setShowQuickAdd(true)} aria-label="Add transaction">
+          <Plus size={24} />
+        </button>
+        {navItems.slice(2, 4).map(({ label, icon: Icon }) => (
+          <button key={label} className={active === label ? 'active' : ''} aria-current={active === label ? 'page' : undefined} onClick={() => push(label)}>
+            <Icon size={20} /><span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
       {showQuickAdd && (
         <QuickAdd
           close={() => setShowQuickAdd(false)}
-          onSaved={() => setRefreshKey(k => k + 1)}
+          onSaved={refreshAll}
           currency={business?.currency ?? 'NPR'}
           onNavigate={(key) => { setShowQuickAdd(false); push(key) }}
         />
       )}
 
-      {showShortcuts && (
-        <ShortcutsModal close={() => setShowShortcuts(false)} />
-      )}
+      {showShortcuts && <ShortcutsModal close={() => setShowShortcuts(false)} />}
 
       {showReconcile && (
         <ReconciliationModal
           currency={business?.currency ?? 'NPR'}
           onClose={() => setShowReconcile(false)}
-          onSuccess={() => setRefreshKey(k => k + 1)}
+          onSuccess={refreshAll}
         />
       )}
     </div>

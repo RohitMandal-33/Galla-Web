@@ -3,206 +3,159 @@
 import Image from 'next/image'
 import {
   Activity,
+  AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
-  BarChart3,
-  ChevronDown,
   ChevronRight,
-  MoreHorizontal,
   Plus,
+  Trash2,
+  Truck,
   WalletCards,
 } from 'lucide-react'
-import { useDashboardViewModel } from '@/lib/viewmodels/useDashboard'
-import { minorToDisplay } from '@/lib/queries'
-import { avatarColor, formatOccurred, initials } from '@/lib/format'
+import { useDashboardViewModel, type ChartRange } from '@/lib/viewmodels/useDashboard'
+import { avatarColor, formatCompactMinor, formatMoney, formatOccurred, initials } from '@/lib/format'
 import type { Business, Transaction } from '@/lib/types'
+import type { ChartData } from '@/lib/queries'
 import { Avatar } from '@/components/ui/Avatar'
 import { Spinner } from '@/components/ui/Spinner'
+import { LoadError } from '@/components/ui/LoadError'
+import { RowMenu } from '@/components/ui/RowMenu'
+import { useTransactionDelete } from '@/components/ui/useTransactionDelete'
 import { InteractiveRupeeCrest } from '@/components/ui/InteractiveRupeeCrest'
-
-import type { ChartData } from '@/lib/queries'
 
 const CAT_COLORS = ['#2d6b4d', '#4a9a72', '#c67462', '#e8a06e', '#8b9e8a']
 
-function CashPulse({ daily }: { daily: ChartData['daily'] }) {
+function RangeToggle({ range, onRange }: { range: ChartRange; onRange: (r: ChartRange) => void }) {
+  return (
+    <div className="range-toggle" role="group" aria-label="Chart period">
+      {([7, 30] as ChartRange[]).map(r => (
+        <button key={r} type="button" className={range === r ? 'active' : ''} aria-pressed={range === r} onClick={() => onRange(r)}>
+          {r} days
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function CashPulse({ daily, range, onRange, currency }: { daily: ChartData['daily']; range: ChartRange; onRange: (r: ChartRange) => void; currency: string }) {
   const W = 96
   const H = 104
 
   const maxVal = Math.max(...daily.flatMap(d => [d.inflow, d.outflow]), 1)
   const step = W / (daily.length - 1 || 1)
-
   const toY = (v: number) => H - (v / maxVal) * (H - 4) - 2
-
   const inflowPts = daily.map((d, i) => `${i * step},${toY(d.inflow)}`).join(' ')
   const outflowPts = daily.map((d, i) => `${i * step},${toY(d.outflow)}`).join(' ')
+  const net = daily.reduce((s, d) => s + d.inflow - d.outflow, 0)
 
-  // Axis labels — pick max inflow rounded nicely
-  const topLabel = maxVal >= 100000
-    ? `${Math.round(maxVal / 100000 * 10) / 10}L`
-    : maxVal >= 1000
-      ? `${Math.round(maxVal / 100) / 10}k`
-      : `${Math.round(maxVal / 100)}`
-  const midLabel = maxVal >= 100000
-    ? `${Math.round(maxVal / 200000 * 10) / 10}L`
-    : maxVal >= 1000
-      ? `${Math.round(maxVal / 200) / 10}k`
-      : `${Math.round(maxVal / 200)}`
-
-  // X-axis: show day of month for 1st, 8th, 15th, 22nd, today
-  const xLabels = [0, 7, 14, 21, daily.length - 1].map(idx => {
+  // 7 days: every weekday; 30 days: day of month roughly weekly, then "Today"
+  const labelAt = (idx: number) => {
     const d = daily[idx]
     if (!d) return ''
     if (idx === daily.length - 1) return 'Today'
-    return new Date(d.date + 'T00:00:00').getDate().toString()
-  })
+    const date = new Date(`${d.date}T00:00:00`)
+    return range === 7 ? date.toLocaleDateString('en-IN', { weekday: 'short' }) : String(date.getDate())
+  }
+  const xIdx = range === 7 ? daily.map((_, i) => i) : [0, 7, 14, 21, daily.length - 1]
 
   return (
     <div className="card pulse-chart">
       <div className="card-heading">
-        <div><span className="eyebrow">Cash pulse</span><h3>Inflow &amp; outflow</h3></div>
-        <button className="range-button">Last 30 days <ChevronDown size={14} /></button>
+        <div><span className="eyebrow">Cash pulse</span><h3>Cash in &amp; out</h3></div>
+        <RangeToggle range={range} onRange={onRange} />
       </div>
       <div className="chart-legend">
-        <span><i className="legend-in" /> Inflow</span>
-        <span><i className="legend-out" /> Outflow</span>
-        <span className="chart-total">Live data</span>
+        <span><i className="legend-in" /> Cash in</span>
+        <span><i className="legend-out" /> Cash out</span>
+        <span className={`chart-total ${net >= 0 ? 'positive' : 'negative'}`}>
+          Net {net < 0 ? '−' : '+'} {formatMoney(net, currency)}
+        </span>
       </div>
       <div className="line-chart">
-        <div className="chart-y"><span>{topLabel}</span><span>{midLabel}</span><span>0</span></div>
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Cash inflow and outflow trend">
+        <div className="chart-y"><span>{formatCompactMinor(maxVal)}</span><span>{formatCompactMinor(maxVal / 2)}</span><span>0</span></div>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Cash in and out over the last ${range} days`}>
           <defs>
             <linearGradient id="area" x1="0" x2="0" y1="0" y2="1">
               <stop offset="0" stopColor="#2d6b4d" stopOpacity=".2" />
               <stop offset="1" stopColor="#2d6b4d" stopOpacity="0" />
             </linearGradient>
           </defs>
-          <polygon
-            points={`0,${H} ${inflowPts} ${W},${H}`}
-            fill="url(#area)"
-          />
+          <polygon points={`0,${H} ${inflowPts} ${W},${H}`} fill="url(#area)" />
           <polyline points={inflowPts} fill="none" stroke="#2d6b4d" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
           <polyline points={outflowPts} fill="none" stroke="#c67462" strokeWidth="1.2" strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />
         </svg>
       </div>
       <div className="chart-x">
-        <span>{xLabels[0]}</span>
-        <span>{xLabels[1]}</span>
-        <span>{xLabels[2]}</span>
-        <span>{xLabels[3]}</span>
-        <span>{xLabels[4]}</span>
+        {xIdx.map(i => <span key={i}>{labelAt(i)}</span>)}
       </div>
     </div>
   )
 }
 
-
 function EmptyDonut() {
-  // Manually drawn SVG smiley — no emoji rendering issues
   return (
-    <svg viewBox="0 0 100 100" width="110" height="110" aria-label="No expense data yet" role="img">
-      {/* Dashed track ring */}
-      <circle
-        cx="50" cy="50" r="36"
-        fill="none"
-        stroke="#2a2f27"
-        strokeWidth="14"
-        strokeDasharray="6 4"
-      />
-      {/* Face circle */}
-      <circle cx="50" cy="50" r="16" fill="#2a2f27" />
-      {/* Eyes */}
-      <circle cx="44" cy="46" r="2.2" fill="#9b9e97" />
-      <circle cx="56" cy="46" r="2.2" fill="#9b9e97" />
-      {/* Smile arc */}
-      <path
-        d="M 43 54 Q 50 60 57 54"
-        fill="none"
-        stroke="#9b9e97"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
+    <svg viewBox="0 0 100 100" width="110" height="110" aria-hidden="true">
+      <circle cx="50" cy="50" r="36" fill="none" stroke="var(--border-strong)" strokeWidth="14" strokeDasharray="6 4" />
+      <circle cx="50" cy="50" r="16" fill="var(--muted)" />
+      <circle cx="44" cy="46" r="2.2" fill="var(--text-subtle)" />
+      <circle cx="56" cy="46" r="2.2" fill="var(--text-subtle)" />
+      <path d="M 43 54 Q 50 60 57 54" fill="none" stroke="var(--text-subtle)" strokeWidth="2" strokeLinecap="round" />
     </svg>
   )
 }
 
-function CategoryChart({ categories }: { categories: ChartData['categories'] }) {
-  const isEmpty = categories.length === 0
+function CategoryChart({ categories, range }: { categories: ChartData['categories']; range: ChartRange }) {
   const total = categories.reduce((s, c) => s + c.total, 0)
-
-  // Build SVG donut segments with a small gap between slices
-  const R = 36
-  const CX = 50
-  const CY = 50
+  const R = 36, CX = 50, CY = 50
   const circumference = 2 * Math.PI * R
-  const GAP = 2 // px gap between segments
+  const GAP = 2
 
   let offset = 0
   const segments = categories.map((cat, i) => {
     const pct = total > 0 ? cat.total / total : 0
     const dash = Math.max(pct * circumference - GAP, 0)
     const seg = (
-      <circle
-        key={cat.name}
-        cx={CX}
-        cy={CY}
-        r={R}
-        fill="none"
-        stroke={CAT_COLORS[i % CAT_COLORS.length]}
-        strokeWidth={14}
-        strokeDasharray={`${dash} ${circumference - dash}`}
-        strokeDashoffset={-offset}
-      />
+      <circle key={cat.name} cx={CX} cy={CY} r={R} fill="none" stroke={CAT_COLORS[i % CAT_COLORS.length]}
+        strokeWidth={14} strokeDasharray={`${dash} ${circumference - dash}`} strokeDashoffset={-offset} />
     )
     offset += pct * circumference
     return seg
   })
 
-  const totalDisplay = total >= 100000
-    ? `${(total / 100000).toFixed(1)}L`
-    : `${(total / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+  // Full figure up to 1 lakh rupees, then compact (1.2L) so it fits inside the donut
+  const totalDisplay = total < 1e7 ? (total / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 }) : formatCompactMinor(total)
 
   return (
     <div className="card category-card">
       <div className="card-heading">
-        <div><span className="eyebrow">Expenses</span><h3>Where money goes</h3></div>
-        <button className="icon-button"><MoreHorizontal size={18} /></button>
+        <div><span className="eyebrow">Expenses · last {range} days</span><h3>Where money goes</h3></div>
       </div>
       <div className="donut-wrap">
-        {isEmpty ? (
-          /* ── Empty state: full-width centred layout ── */
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, width: '100%', padding: '8px 0' }}>
+        {categories.length === 0 ? (
+          <div className="donut-empty">
             <EmptyDonut />
-            <p style={{ color: '#9b9e97', fontSize: '0.78rem', textAlign: 'center', margin: 0, lineHeight: 1.4 }}>
-              No expenses recorded yet.<br />Add a money-out entry to see the breakdown.
-            </p>
+            <p>No expenses in the last {range} days.<br />Add an expense to see the breakdown.</p>
           </div>
         ) : (
           <>
-            {/* Donut with overlay label */}
-            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <div className="donut-figure">
               <svg viewBox="0 0 100 100" width="110" height="110" style={{ transform: 'rotate(-90deg)' }} aria-hidden="true">
-                {/* Track */}
-                <circle cx={CX} cy={CY} r={R} fill="none" stroke="var(--ink-5, #1e2219)" strokeWidth={14} />
+                <circle cx={CX} cy={CY} r={R} fill="none" stroke="var(--muted)" strokeWidth={14} />
                 {segments}
               </svg>
-              <div className="donut-center" style={{ position: 'absolute' }}>
+              <div className="donut-center">
                 <strong>{totalDisplay}</strong>
-                <span>outflows</span>
+                <span>spent</span>
               </div>
             </div>
-
-            {/* Legend */}
             <div className="category-list">
-              {categories.map((cat, i) => {
-                const pct = total > 0 ? Math.round((cat.total / total) * 100) : 0
-                return (
-                  <div key={cat.name}>
-                    <i style={{ background: CAT_COLORS[i % CAT_COLORS.length] }} />
-                    <span>{cat.name}</span>
-                    <b>{pct}%</b>
-                  </div>
-                )
-              })}
+              {categories.map((cat, i) => (
+                <div key={cat.name}>
+                  <i style={{ background: CAT_COLORS[i % CAT_COLORS.length] }} />
+                  <span>{cat.name}</span>
+                  <b>{total > 0 ? Math.round((cat.total / total) * 100) : 0}%</b>
+                </div>
+              ))}
             </div>
           </>
         )}
@@ -211,42 +164,70 @@ function CategoryChart({ categories }: { categories: ChartData['categories'] }) 
   )
 }
 
+/** Sign, colour and subtitle for a ledger row. Credit entries aren't cash, so they get their own look. */
+export function describeTxn(t: Transaction) {
+  const isIn = t.direction === 'money_in'
+  if (t.is_credit) {
+    return { sign: isIn ? '+' : '−', tone: 'credit', subtitle: isIn ? 'On credit (udhaar)' : 'Bought on credit' }
+  }
+  return { sign: isIn ? '+' : '−', tone: isIn ? 'in' : 'out', subtitle: isIn ? 'Money in' : 'Money out' }
+}
 
-
-function ActivityTable({ transactions, currency }: { transactions: Transaction[]; currency: string }) {
+function ActivityTable({
+  transactions, currency, hasMore, showAll, setShowAll, onDelete,
+}: {
+  transactions: Transaction[]
+  currency: string
+  hasMore: boolean
+  showAll: boolean
+  setShowAll: (v: boolean) => void
+  onDelete: (t: Transaction) => void
+}) {
   return (
     <div className="card activity-card">
       <div className="card-heading">
         <div><span className="eyebrow">Live ledger</span><h3>Recent activity</h3></div>
-        <button className="text-button">View all <ChevronRight size={15} /></button>
+        {(hasMore || showAll) && (
+          <button className="text-button" onClick={() => setShowAll(!showAll)}>
+            {showAll ? 'Show less' : 'Show more'} <ChevronRight size={15} className={showAll ? 'rotate-up' : ''} />
+          </button>
+        )}
       </div>
       <div className="activity-table">
         <div className="table-row table-head">
           <span>Transaction</span><span>Category</span><span>Time</span><span className="align-right">Amount</span><span />
         </div>
         {transactions.length === 0 && (
-          <div className="table-row" style={{ color: '#9b9e97', fontStyle: 'italic' }}>
-            <span style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '18px 0' }}>No transactions yet. Add your first entry!</span>
+          <div className="table-row table-empty">
+            <span>No transactions yet. Add your first entry with the button above.</span>
           </div>
         )}
         {transactions.map(item => {
-          const partyName = item.parties?.name ?? item.note ?? 'Manual entry'
-          const color = avatarColor(partyName)
+          const name = item.parties?.name ?? item.note ?? 'Manual entry'
+          const { sign, tone, subtitle } = describeTxn(item)
           return (
             <div className="table-row" key={item.id}>
               <div className="transaction-name">
-                <Avatar initials={initials(partyName)} color={color} />
+                <Avatar initials={initials(name)} color={avatarColor(name)} />
                 <div>
-                  <strong>{partyName}</strong>
-                  <small>{item.direction === 'money_in' ? 'Money in' : 'Money out'}</small>
+                  <strong>{name}</strong>
+                  <small>{subtitle}{item.parties?.name && item.note ? ` · ${item.note}` : ''}</small>
                 </div>
               </div>
               <span className="muted-text">{item.category ?? '—'}</span>
               <span className="muted-text">{formatOccurred(item.occurred_at)}</span>
-              <strong className={`amount ${item.direction === 'money_in' ? 'in' : 'out'}`}>
-                {item.direction === 'money_in' ? '+ ' : '− '}{minorToDisplay(item.amount_minor, currency)}
-              </strong>
-              <button className="more-button"><MoreHorizontal size={17} /></button>
+              <strong className={`amount ${tone}`}>{sign} {formatMoney(item.amount_minor, currency)}</strong>
+              <RowMenu
+                label={`Actions for ${name}`}
+                items={[{
+                  label: 'Delete entry',
+                  icon: <Trash2 size={15} />,
+                  danger: true,
+                  disabled: !!item.invoice_id,
+                  hint: item.invoice_id ? 'Mark the invoice unpaid instead' : 'You can undo this',
+                  onSelect: () => onDelete(item),
+                }]}
+              />
             </div>
           )
         })}
@@ -267,18 +248,18 @@ export function Dashboard({
   business: Business | null
 }) {
   const currency = business?.currency ?? 'NPR'
-  const { kpis, transactions, chartData, loading } = useDashboardViewModel(currency)
+  const { kpis, transactions, hasMore, showAll, setShowAll, chartData, range, setRange, loading, error, reload } = useDashboardViewModel(currency)
+  const { remove, element: undoToast } = useTransactionDelete(currency)
+  const money = (minor: number) => formatMoney(minor, currency)
 
-  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-  const greeting = (() => {
-    const h = new Date().getHours()
-    if (h < 12) return 'Good morning'
-    if (h < 17) return 'Good afternoon'
-    return 'Good evening'
-  })()
+  const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const h = new Date().getHours()
+  const greeting = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 
   const lowCashThreshold = business?.low_cash_threshold_minor ?? 500000
-  const isLowCash = (kpis?.cashInHand ?? 0) < lowCashThreshold && business?.notify_low_cash !== false
+  // Only warn about real numbers, not the 0 we'd have if the KPIs failed to load
+  const isLowCash = kpis !== null && kpis.cashInHand < lowCashThreshold && business?.notify_low_cash !== false
+  const showDebtors = kpis !== null && kpis.activeDebtors > 0 && business?.notify_payment_due !== false
 
   return (
     <div className="page-content">
@@ -289,116 +270,51 @@ export function Dashboard({
           <p className="page-subtitle">Here is what is happening in your business today.</p>
         </div>
         <div className="title-actions">
-          <button className="secondary-button" onClick={onReconcile}><Activity size={16} /> Reconcile</button>
+          <button className="secondary-button" onClick={onReconcile}><Activity size={16} /> Count cash</button>
           <button className="primary-button" onClick={onAdd}><Plus size={17} /> Add transaction</button>
         </div>
       </div>
 
-      {/* Action Center - Mirrors Mobile Action Center Provider */}
-      {((kpis?.activeDebtors ?? 0) > 0 || isLowCash) && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
-          {(kpis?.activeDebtors ?? 0) > 0 && (
-            <div style={{
-              flex: 1,
-              minWidth: '280px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '12px 16px',
-              background: '#fff8ec',
-              border: '1px solid #f6dfad',
-              borderRadius: '8px',
-              fontSize: '13px',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '16px' }}>⚠️</span>
-                <span>
-                  <strong>{kpis?.activeDebtors} customers</strong> have unpaid credit ({minorToDisplay(kpis?.udhaar ?? 0, currency)})
-                </span>
-              </div>
-              <button
-                onClick={() => onNavigate?.('Khata')}
-                style={{
-                  background: '#b08b30',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: '4px',
-                  padding: '5px 10px',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                View Khata
-              </button>
+      {(showDebtors || isLowCash) && (
+        <div className="alert-row">
+          {showDebtors && (
+            <div className="alert-banner warning">
+              <WalletCards size={17} />
+              <span><strong>{kpis!.activeDebtors} {kpis!.activeDebtors === 1 ? 'customer owes' : 'customers owe'}</strong> you {money(kpis!.udhaar)}</span>
+              <button onClick={() => onNavigate?.('Khata')}>View Khata</button>
             </div>
           )}
-
           {isLowCash && (
-            <div style={{
-              flex: 1,
-              minWidth: '280px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '12px 16px',
-              background: '#fef2f2',
-              border: '1px solid #fecaca',
-              borderRadius: '8px',
-              fontSize: '13px',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '16px' }}>🚨</span>
-                <span>
-                  Cash in drawer is low (<strong>{minorToDisplay(kpis?.cashInHand ?? 0, currency)}</strong>)
-                </span>
-              </div>
-              <button
-                onClick={onReconcile}
-                style={{
-                  background: '#b91c1c',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: '4px',
-                  padding: '5px 10px',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                Count Drawer
-              </button>
+            <div className="alert-banner negative">
+              <AlertTriangle size={17} />
+              <span>Cash in drawer is low: <strong>{kpis!.cashInHand < 0 ? '− ' : ''}{money(kpis!.cashInHand)}</strong></span>
+              <button onClick={onReconcile}>Count cash</button>
             </div>
           )}
         </div>
       )}
 
-      {loading ? <Spinner /> : (
+      {error && <LoadError onRetry={reload} />}
+
+      {loading ? <Spinner /> : !kpis ? null : (
         <>
           <section className="hero-grid">
             <div className="cash-hero">
               <div className="cash-hero-bg-wrap" aria-hidden="true">
-                <Image
-                  src="/himalaya.jpg"
-                  alt=""
-                  fill
-                  priority
-                  sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 450px"
-                  className="cash-hero-bg-img"
-                />
+                <Image src="/himalaya.jpg" alt="" fill priority sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 450px" className="cash-hero-bg-img" />
                 <div className="cash-hero-overlay" />
               </div>
               <div className="hero-top">
                 <div>
                   <span className="hero-eyebrow">Cash in hand</span>
-                  <h2>{minorToDisplay(kpis?.cashInHand ?? 0, currency)}</h2>
-                  <div className="hero-change"><ArrowUpRight size={14} /> Live balance <span>updated now</span></div>
+                  <h2>{kpis.cashInHand < 0 ? '− ' : ''}{money(kpis.cashInHand)}</h2>
+                  <div className="hero-change">Cash entries only · udhaar isn&apos;t cash</div>
                 </div>
                 <InteractiveRupeeCrest />
               </div>
               <div className="hero-footer">
-                <span>Based on all recorded transactions</span>
-                <button className="hero-action" onClick={onReconcile}>Count till <ChevronRight size={14} /></button>
+                <span>Does the drawer match? Count it to correct any difference.</span>
+                <button className="hero-action" onClick={onReconcile}>Count cash <ChevronRight size={14} /></button>
               </div>
             </div>
 
@@ -406,40 +322,46 @@ export function Dashboard({
               <div className="mini-kpi">
                 <div className="kpi-icon kpi-green"><ArrowDownLeft size={17} /></div>
                 <span>Sales today</span>
-                <strong>{minorToDisplay(kpis?.salesToday ?? 0, currency)}</strong>
-                <small className="positive">Money in</small>
+                <strong>{money(kpis.salesToday)}</strong>
+                <small className="positive">Cash and credit</small>
               </div>
               <div className="mini-kpi">
                 <div className="kpi-icon kpi-red"><ArrowUpRight size={17} /></div>
                 <span>Expenses today</span>
-                <strong>{minorToDisplay(kpis?.expensesToday ?? 0, currency)}</strong>
+                <strong>{money(kpis.expensesToday)}</strong>
                 <small className="negative">Money out</small>
               </div>
-              <div className="mini-kpi">
+              <button className="mini-kpi mini-kpi-link" onClick={() => onNavigate?.('Khata')}>
                 <div className="kpi-icon kpi-amber"><WalletCards size={17} /></div>
-                <span>To collect udhaar</span>
-                <strong>{minorToDisplay(kpis?.udhaar ?? 0, currency)}</strong>
-                <small className="amber-text">{kpis?.activeDebtors ?? 0} active debtors</small>
-              </div>
-              <div className="mini-kpi">
-                <div className="kpi-icon kpi-ink"><BarChart3 size={17} /></div>
-                <span>Net balance</span>
-                <strong>{minorToDisplay(kpis?.cashInHand ?? 0, currency)}</strong>
-                <small className={(kpis?.cashInHand ?? 0) >= 0 ? 'positive' : 'negative'}>
-                  {(kpis?.cashInHand ?? 0) >= 0 ? 'Positive' : 'Negative'}
-                </small>
-              </div>
+                <span>To collect</span>
+                <strong>{money(kpis.udhaar)}</strong>
+                <small className="amber-text">{kpis.activeDebtors} {kpis.activeDebtors === 1 ? 'customer' : 'customers'}</small>
+              </button>
+              <button className="mini-kpi mini-kpi-link" onClick={() => onNavigate?.('Khata')}>
+                <div className="kpi-icon kpi-ink"><Truck size={17} /></div>
+                <span>To pay</span>
+                <strong>{money(kpis.toPay)}</strong>
+                <small className="muted-text">{kpis.activeCreditors} {kpis.activeCreditors === 1 ? 'supplier' : 'suppliers'}</small>
+              </button>
             </div>
           </section>
 
           <section className="charts-grid">
-            <CashPulse daily={chartData?.daily ?? []} />
-            <CategoryChart categories={chartData?.categories ?? []} />
+            <CashPulse daily={chartData?.daily ?? []} range={range} onRange={setRange} currency={currency} />
+            <CategoryChart categories={chartData?.categories ?? []} range={range} />
           </section>
 
-          <ActivityTable transactions={transactions} currency={currency} />
+          <ActivityTable
+            transactions={transactions}
+            currency={currency}
+            hasMore={hasMore}
+            showAll={showAll}
+            setShowAll={setShowAll}
+            onDelete={remove}
+          />
         </>
       )}
+      {undoToast}
     </div>
   )
 }

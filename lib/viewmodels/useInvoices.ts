@@ -1,13 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { createClient } from '@/lib/supabase'
 import {
   getInvoices,
   getParties,
   getInventoryItems,
   createInvoice,
-  updateInvoiceStatus,
+  markInvoicePaid,
+  markInvoiceUnpaid,
   type InvoiceLineInput,
 } from '@/lib/queries'
 import type { Invoice, Party, InventoryItem } from '@/lib/types'
@@ -21,6 +21,7 @@ export function useInvoicesViewModel() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState(false)
 
   const reload = useCallback(async () => {
     try {
@@ -28,8 +29,10 @@ export function useInvoicesViewModel() {
       setInvoices(invs)
       setParties(ps)
       setInventoryItems(items)
+      setLoadError(false)
     } catch (e) {
       if (process.env.NODE_ENV === 'development') console.error(e)
+      setLoadError(true)
     } finally {
       setLoading(false)
     }
@@ -38,18 +41,11 @@ export function useInvoicesViewModel() {
   useEffect(() => {
     reload()
 
-    const supabase = createClient()
-    const sub = supabase
-      .channel('invoices-live')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'invoices' }, reload)
-      .subscribe()
-
     const handleSync = () => reload()
     window.addEventListener('galla-sync', handleSync)
     window.addEventListener('galla-demo-data-changed', handleSync)
 
     return () => {
-      sub.unsubscribe()
       window.removeEventListener('galla-sync', handleSync)
       window.removeEventListener('galla-demo-data-changed', handleSync)
     }
@@ -77,23 +73,30 @@ export function useInvoicesViewModel() {
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Failed to save invoice'
       setError(msg)
+      reload() // the invoice may have been saved even if recording its payment failed
       throw e
     } finally {
       setSaving(false)
     }
   }
 
-  const handleMarkPaid = async (invoiceId: string) => {
+  // Marking paid records the payment as cash in; marking unpaid removes it again
+  const setPaid = async (invoiceId: string, paid: boolean) => {
     const inv = invoices.find(i => i.id === invoiceId)
     if (!inv) return
-    await updateInvoiceStatus(invoiceId, 'paid', inv.total_minor)
-    setInvoices(prev => prev.map(i => i.id === invoiceId ? { ...i, status: 'paid', paid_amount_minor: i.total_minor } : i))
+    setError(null)
+    setSaving(true)
+    try {
+      const updated = paid ? await markInvoicePaid(inv) : await markInvoiceUnpaid(inv)
+      setInvoices(prev => prev.map(i => i.id === invoiceId ? updated : i))
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Could not update the invoice')
+    } finally {
+      setSaving(false)
+    }
   }
-
-  const handleMarkUnpaid = async (invoiceId: string) => {
-    await updateInvoiceStatus(invoiceId, 'unpaid', 0)
-    setInvoices(prev => prev.map(i => i.id === invoiceId ? { ...i, status: 'unpaid', paid_amount_minor: 0 } : i))
-  }
+  const handleMarkPaid = (invoiceId: string) => setPaid(invoiceId, true)
+  const handleMarkUnpaid = (invoiceId: string) => setPaid(invoiceId, false)
 
   return {
     invoices,
@@ -102,6 +105,7 @@ export function useInvoicesViewModel() {
     loading,
     saving,
     error,
+    loadError,
     setError,
     handleCreateInvoice,
     handleMarkPaid,

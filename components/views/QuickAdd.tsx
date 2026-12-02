@@ -9,13 +9,12 @@ import {
   ArrowUpRight,
   CreditCard,
   FileText,
-  Banknote,
   ChevronRight,
   Clock,
   UserCircle2,
   Plus,
 } from 'lucide-react'
-import { useAddTransactionViewModel, type TxnType, type PayMethod } from '@/lib/viewmodels/useAddTransaction'
+import { useAddTransactionViewModel, type TxnType } from '@/lib/viewmodels/useAddTransaction'
 import type { NavKey } from '@/components/Sidebar'
 import type { Party } from '@/lib/types'
 import { minorToDisplay } from '@/lib/queries'
@@ -38,9 +37,9 @@ const TXN_TYPES: {
     key: 'sale',
     label: 'Sale',
     icon: ShoppingCart,
-    color: '#306b4b',
-    bg: '#edf5ee',
-    border: '#cee1d0',
+    color: 'var(--positive)',
+    bg: 'var(--positive-bg)',
+    border: 'var(--positive-border)',
     dir: 'in',
     hint: 'Record a product or service sale',
   },
@@ -48,9 +47,9 @@ const TXN_TYPES: {
     key: 'expense',
     label: 'Expense',
     icon: TrendingDown,
-    color: '#9a4f44',
-    bg: '#fdf0ee',
-    border: '#f0cdc9',
+    color: 'var(--negative)',
+    bg: 'var(--negative-bg)',
+    border: 'var(--negative-border)',
     dir: 'out',
     hint: 'Log a business expense or cost',
   },
@@ -58,38 +57,32 @@ const TXN_TYPES: {
     key: 'receive',
     label: 'Receive',
     icon: ArrowDownLeft,
-    color: '#3b6ba1',
-    bg: '#e8f0fa',
-    border: '#bcd1ef',
+    color: 'var(--primary-text)',
+    bg: 'var(--primary-soft)',
+    border: 'var(--primary-border)',
     dir: 'in',
-    hint: 'Collect a pending payment',
+    hint: 'Money a customer pays back against their khata',
   },
   {
     key: 'paid',
     label: 'Paid',
     icon: ArrowUpRight,
-    color: '#7a5230',
-    bg: '#fdf3e7',
-    border: '#f0dcba',
+    color: 'var(--warning)',
+    bg: 'var(--warning-bg)',
+    border: 'var(--warning-border)',
     dir: 'out',
-    hint: 'Mark a payment you made',
+    hint: 'Money you pay a supplier against what you owe',
   },
   {
     key: 'invoice',
     label: 'Invoice',
     icon: FileText,
-    color: '#6b5c20',
-    bg: '#fdf8e7',
-    border: '#e8d98e',
+    color: 'var(--warning)',
+    bg: 'var(--warning-bg)',
+    border: 'var(--warning-border)',
     dir: 'in',
-    hint: 'Record an invoiced transaction',
+    hint: 'Create a printable invoice',
   },
-]
-
-/* ─── Pay method config ────────────────────────────────────────── */
-const PAY_METHODS: { key: PayMethod; label: string; icon: React.ElementType }[] = [
-  { key: 'cash', label: 'Cash', icon: Banknote },
-  { key: 'card', label: 'Digital / Card', icon: CreditCard },
 ]
 
 /* ─── Sub-components ───────────────────────────────────────────── */
@@ -129,7 +122,7 @@ function TxnTypeGrid({
           >
             <span
               className="txn-tile-icon"
-              style={active ? { background: t.color + '22', color: t.color } : {}}
+              style={active ? { background: t.bg, color: t.color } : {}}
             >
               <Icon size={17} />
             </span>
@@ -148,41 +141,14 @@ function TxnTypeGrid({
   )
 }
 
-function PayMethodToggle({
-  selected,
-  onSelect,
-}: {
-  selected: PayMethod
-  onSelect: (m: PayMethod) => void
-}) {
-  return (
-    <div className="pay-method-row">
-      {PAY_METHODS.map(m => {
-        const Icon = m.icon
-        const active = selected === m.key
-        return (
-          <button
-            key={m.key}
-            id={`pay-method-${m.key}`}
-            className={`pay-method-btn${active ? ' active' : ''}`}
-            onClick={() => onSelect(m.key)}
-            aria-pressed={active}
-          >
-            <Icon size={15} />
-            {m.label}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
 function CreditToggle({
   isCredit,
   onChange,
+  kind,
 }: {
   isCredit: boolean
   onChange: (value: boolean) => void
+  kind: 'sale' | 'expense'
 }) {
   return (
     <button
@@ -195,7 +161,7 @@ function CreditToggle({
       <span className="credit-toggle-icon"><CreditCard size={14} /></span>
       <span>
         <strong>Credit / Udhar</strong>
-        <small>{isCredit ? 'Record as credit' : 'Record as paid'}</small>
+        <small>{isCredit ? (kind === 'sale' ? 'Not paid yet: goes on their khata' : 'Not paid yet: you owe the supplier') : 'Paid now in cash'}</small>
       </span>
       <span className="credit-toggle-track"><span /></span>
     </button>
@@ -207,14 +173,28 @@ function PartyDropdown({
   selected,
   onSelect,
   onAddParty,
+  query,
+  onQuery,
+  required,
 }: {
   parties: Party[]
   selected: Party | null
   onSelect: (party: Party | null) => void
   onAddParty: () => void
+  query: string
+  onQuery: (q: string) => void
+  required: boolean
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (open) {
+      onQuery('')
+      searchRef.current?.focus()
+    }
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -225,7 +205,7 @@ function PartyDropdown({
   }, [])
 
   return (
-    <div className="party-search-wrap" ref={ref}>
+    <div className="party-search-wrap" ref={ref} data-enter-ignore>
       <button
         id="party-dropdown-trigger"
         type="button"
@@ -234,11 +214,24 @@ function PartyDropdown({
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        {selected ? selected.name : 'Select a party (optional)'}
+        {selected ? selected.name : required ? 'Choose a party' : 'Select a party (optional)'}
         <ChevronRight size={14} className={`party-select-chevron${open ? ' open' : ''}`} />
       </button>
       {open && (
         <div className="party-dropdown" role="listbox">
+          <div className="party-dropdown-search">
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={e => onQuery(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && parties.length > 0) { onSelect(parties[0]); setOpen(false) }
+                if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) }
+              }}
+              placeholder="Search parties"
+              aria-label="Search parties"
+            />
+          </div>
           <button
             type="button"
             className="party-dropdown-row party-dropdown-add"
@@ -277,7 +270,7 @@ function PartyDropdown({
               </button>
             )
           })}
-          {parties.length === 0 && <div className="party-dropdown-empty">No parties yet</div>}
+          {parties.length === 0 && <div className="party-dropdown-empty">{query ? `No party matches "${query}"` : 'No parties yet'}</div>}
         </div>
       )}
     </div>
@@ -355,12 +348,11 @@ export function QuickAdd({
   const vm = useAddTransactionViewModel(currency, onSaved, close)
   const {
     txnType, setTxnType,
-    payMethod, setPayMethod,
     amountStr, setAmountStr,
     note, setNote,
-    isCredit, setIsCredit,
+    isCredit, setIsCredit, canBeCredit, needsParty,
     saving, error, save,
-    parties,
+    parties, partyQuery, setPartyQuery,
     selectedParty, selectParty,
     addPartyToSelection,
     recentTxns, recentLoading,
@@ -368,21 +360,22 @@ export function QuickAdd({
   const [showAddParty, setShowAddParty] = useState(false)
 
   const activeMeta = txnType ? TXN_TYPES.find(t => t.key === txnType) : null
+  const partyRequired = needsParty || (canBeCredit && isCredit)
 
   return (
     <div className="modal-backdrop" onClick={close}>
       <div
-        className="add-txn-modal"
+        className={`add-txn-modal${txnType ? '' : ' add-txn-modal-compact'}`}
         onClick={e => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Add transaction"
+        aria-labelledby="add-txn-title"
       >
         {/* ── Header ── */}
         <div className="add-txn-header">
           <div>
             <span className="eyebrow">New transaction</span>
-            <h2 className="add-txn-title">Add Transaction</h2>
+            <h2 className="add-txn-title" id="add-txn-title">Add Transaction</h2>
           </div>
           <button className="icon-button" onClick={close} aria-label="Close">
             <X size={18} />
@@ -399,35 +392,17 @@ export function QuickAdd({
                 What type of transaction?
               </p>
               <TxnTypeGrid selected={txnType} onSelect={setTxnType} onInvoice={handleInvoiceRedirect} />
+              {activeMeta && <p className="add-txn-hint">{activeMeta.hint}</p>}
             </div>
 
-            {/* Step 2: pay method — shown after type selected */}
+            {/* Step 2: amount, note, credit */}
             {txnType && (
               <div className="add-txn-section">
                 <p className="add-txn-step-label">
                   <span className="step-badge">2</span>
-                  Payment method
-                  {activeMeta && (
-                    <span
-                      className="txn-hint-pill"
-                      style={{ background: activeMeta.bg, color: activeMeta.color, border: `1px solid ${activeMeta.border}` }}
-                    >
-                      {activeMeta.label}
-                    </span>
-                  )}
-                </p>
-                <PayMethodToggle selected={payMethod} onSelect={setPayMethod} />
-              </div>
-            )}
-
-            {/* Step 3: amount + note — shown after type */}
-            {txnType && (
-              <div className="add-txn-section">
-                <p className="add-txn-step-label">
-                  <span className="step-badge">3</span>
                   Details
                 </p>
-                {error && <div className="auth-error" style={{ marginBottom: '10px' }}>{error}</div>}
+                {error && <div className="auth-error" role="alert" style={{ marginBottom: '10px' }}>{error}</div>}
                 <label className="add-txn-label">
                   Amount
                   <div className="input-currency-wrapper">
@@ -435,38 +410,43 @@ export function QuickAdd({
                     <input
                       id="txn-amount-input"
                       autoFocus
+                      inputMode="decimal"
+                      autoComplete="off"
                       placeholder="0.00"
                       value={amountStr}
                       onChange={e => setAmountStr(e.target.value)}
-                      style={{ paddingLeft: `${currency.length * 8 + 18}px` }}
+                      style={{ paddingLeft: `${currency.length * 9 + 20}px` }}
                     />
                   </div>
                 </label>
                 <label className="add-txn-label" style={{ marginTop: '10px' }}>
-                  Note <span style={{ textTransform: 'none', fontSize: '9px', color: '#aaa' }}>(optional)</span>
+                  Note <span style={{ textTransform: 'none', fontSize: '12px', color: 'var(--text-subtle)' }}>(optional)</span>
                   <input
                     id="txn-note-input"
-                    placeholder="e.g. Rohan General Store"
+                    placeholder={txnType === 'expense' ? 'e.g. Electricity bill' : txnType === 'sale' ? 'e.g. 2 kg sugar, 1 oil' : 'e.g. Paid via eSewa'}
                     value={note}
                     onChange={e => setNote(e.target.value)}
                   />
                 </label>
-                <CreditToggle isCredit={isCredit} onChange={setIsCredit} />
+                {canBeCredit && <CreditToggle isCredit={isCredit} onChange={setIsCredit} kind={txnType === 'sale' ? 'sale' : 'expense'} />}
               </div>
             )}
 
-            {/* Step 4: party — shown after type */}
+            {/* Step 3: party */}
             {txnType && (
               <div className="add-txn-section">
                 <p className="add-txn-step-label">
-                  <span className="step-badge">4</span>
-                  Party <span style={{ fontWeight: 400, color: '#aaa' }}>(optional)</span>
+                  <span className="step-badge">3</span>
+                  Party {!partyRequired && <span style={{ fontWeight: 400, color: 'var(--text-subtle)' }}>(optional)</span>}
                 </p>
                 <PartyDropdown
                   parties={parties}
                   selected={selectedParty}
                   onSelect={selectParty}
                   onAddParty={() => setShowAddParty(true)}
+                  query={partyQuery}
+                  onQuery={setPartyQuery}
+                  required={partyRequired}
                 />
                 {selectedParty && (
                   <div className="selected-party-badge">
@@ -495,7 +475,7 @@ export function QuickAdd({
                 {saving ? 'Saving…' : `Save ${activeMeta?.label ?? 'Transaction'}`}
               </button>
             )}
-            <span className="modal-hint">Press Enter to save · Esc to close</span>
+            <span className="modal-hint">{txnType ? 'Press Enter to save · Esc to close' : 'Pick a type to start · Esc to close'}</span>
           </div>
 
           {/* ── Right column: recent feed ── */}

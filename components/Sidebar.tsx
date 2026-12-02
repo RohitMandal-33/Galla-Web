@@ -298,7 +298,7 @@ export function Sidebar({
                 >
                   <Command size={15} />
                   <span>Keyboard Shortcuts</span>
-                  <kbd className="popover-kbd">[</kbd>
+                  <kbd className="popover-kbd">?</kbd>
                 </button>
               )}
               <a

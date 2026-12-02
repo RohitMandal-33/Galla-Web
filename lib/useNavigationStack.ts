@@ -31,6 +31,9 @@ export function useNavigationStack(defaultRoute: NavKey = 'Pulse') {
   const [active, setActiveState] = useState<NavKey>(() => getInitialKey() || defaultRoute)
   const [navDirection, setNavDirection] = useState<NavDirection>('none')
   const indexRef = useRef<number>(0)
+  // Mirrors `active` so navigation can read it without side effects inside a state updater
+  const activeRef = useRef<NavKey>(active)
+  activeRef.current = active
 
   // Initialize browser history on mount, guaranteeing 'Pulse' is always the root back page
   useEffect(() => {
@@ -50,20 +53,16 @@ export function useNavigationStack(defaultRoute: NavKey = 'Pulse') {
 
   // Navigate forward by pushing a new entry to the browser's native history stack
   const push = useCallback((key: NavKey) => {
-    setActiveState(current => {
-      if (current === key) return current
+    if (activeRef.current === key) return
+    activeRef.current = key
 
-      const isReturningHome = key === 'Pulse'
-      const nextIndex = isReturningHome ? Math.max(0, indexRef.current - 1) : indexRef.current + 1
-      indexRef.current = nextIndex
+    const isReturningHome = key === 'Pulse'
+    const nextIndex = isReturningHome ? Math.max(0, indexRef.current - 1) : indexRef.current + 1
+    indexRef.current = nextIndex
 
-      setNavDirection(isReturningHome ? 'back' : 'forward')
-
-      if (typeof window !== 'undefined') {
-        window.history.pushState({ key, index: nextIndex }, '', `#${key}`)
-      }
-      return key
-    })
+    window.history.pushState({ key, index: nextIndex }, '', `#${key}`)
+    setNavDirection(isReturningHome ? 'back' : 'forward')
+    setActiveState(key)
   }, [])
 
   // Replace current entry without adding to history

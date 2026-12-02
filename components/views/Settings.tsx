@@ -211,7 +211,7 @@ export function Settings({
           <div className="card settings-card">
             <span className="eyebrow">Visual Preferences</span>
             <h3>Theme &amp; display mode</h3>
-            <p style={{ color: 'inherit', opacity: 0.75, fontSize: '13px', margin: '0 0 24px' }}>
+            <p style={{ color: 'inherit', opacity: 0.75, fontSize: '14px', margin: '0 0 24px' }}>
               Choose your preferred interface theme. You can also press <kbd className="popover-kbd" style={{ verticalAlign: 'middle', margin: '0 2px' }}>T</kbd> anywhere to quickly toggle between dark and light mode.
             </p>
 
@@ -344,15 +344,15 @@ export function Settings({
           <div className="card settings-card">
             <span className="eyebrow">Alerts &amp; Reminders</span>
             <h3>Automated notifications</h3>
-            <p style={{ color: '#748079', fontSize: '13px', margin: '0 0 24px' }}>
+            <p style={{ color: 'var(--text-subtle)', fontSize: '14px', margin: '0 0 24px' }}>
               These rules govern alerts both in Galla Web and push notifications on your mobile device.
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', background: '#f8f6f2', borderRadius: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', background: 'var(--surface-sunken)', borderRadius: '8px' }}>
                 <div>
-                  <strong style={{ display: 'block', fontSize: '13px', color: '#20342b' }}>Udhaar &amp; Payment Due Reminders</strong>
-                  <span style={{ fontSize: '11px', color: '#777' }}>Alert when customer debts are overdue or require scheduled WhatsApp follow-ups.</span>
+                  <strong style={{ display: 'block', fontSize: '14px', color: 'var(--foreground)' }}>Udhaar &amp; Payment Due Reminders</strong>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Alert when customer debts are overdue or require scheduled WhatsApp follow-ups.</span>
                 </div>
                 <input
                   type="checkbox"
@@ -362,10 +362,10 @@ export function Settings({
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', background: '#f8f6f2', borderRadius: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', background: 'var(--surface-sunken)', borderRadius: '8px' }}>
                 <div>
-                  <strong style={{ display: 'block', fontSize: '13px', color: '#20342b' }}>Low Cash Drawer Warning</strong>
-                  <span style={{ fontSize: '11px', color: '#777' }}>Trigger alert when cash in hand falls below {currency} {lowCashThreshold || '0'}.</span>
+                  <strong style={{ display: 'block', fontSize: '14px', color: 'var(--foreground)' }}>Low Cash Drawer Warning</strong>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Trigger alert when cash in hand falls below {currency} {lowCashThreshold || '0'}.</span>
                 </div>
                 <input
                   type="checkbox"
@@ -375,10 +375,10 @@ export function Settings({
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', background: '#f8f6f2', borderRadius: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', background: 'var(--surface-sunken)', borderRadius: '8px' }}>
                 <div>
-                  <strong style={{ display: 'block', fontSize: '13px', color: '#20342b' }}>Low Stock Warnings</strong>
-                  <span style={{ fontSize: '11px', color: '#777' }}>Notify when inventory item quantities drop below their reorder threshold.</span>
+                  <strong style={{ display: 'block', fontSize: '14px', color: 'var(--foreground)' }}>Low Stock Warnings</strong>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Notify when inventory item quantities drop below their reorder threshold.</span>
                 </div>
                 <input
                   type="checkbox"
@@ -411,26 +411,26 @@ export function Settings({
             </div>
 
             {branches.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '36px 0', color: '#888' }}>
+              <div style={{ textAlign: 'center', padding: '36px 0', color: 'var(--text-subtle)' }}>
                 <GitBranch size={32} style={{ margin: '0 auto 10px', opacity: 0.5 }} />
                 <p style={{ margin: '0 0 6px', fontWeight: 600 }}>Main Store (Default)</p>
-                <p style={{ fontSize: '12px', margin: 0 }}>Add branches to track inventory and sales across multiple store locations.</p>
+                <p style={{ fontSize: '13px', margin: 0 }}>Add branches to track inventory and sales across multiple store locations.</p>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {branches.map(b => (
-                  <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', background: '#f9f7f3', borderRadius: '6px', border: '1px solid #eeeae4' }}>
+                  <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', background: 'var(--surface-alt)', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <strong style={{ fontSize: '13px' }}>{b.name}</strong>
+                        <strong style={{ fontSize: '14px' }}>{b.name}</strong>
                         {b.is_default && (
-                          <span style={{ fontSize: '10px', background: '#edf5ee', color: '#2d6b4d', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
+                          <span style={{ fontSize: '12px', background: 'var(--positive-bg)', color: 'var(--positive)', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
                             Default
                           </span>
                         )}
                       </div>
-                      {b.address && <div style={{ fontSize: '11px', color: '#666', marginTop: '2px' }}>{b.address}</div>}
-                      {b.phone && <div style={{ fontSize: '11px', color: '#888' }}>{b.phone}</div>}
+                      {b.address && <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>{b.address}</div>}
+                      {b.phone && <div style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>{b.phone}</div>}
                     </div>
                   </div>
                 ))}
@@ -452,20 +452,20 @@ export function Settings({
             </div>
 
             {staff.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '36px 0', color: '#888' }}>
+              <div style={{ textAlign: 'center', padding: '36px 0', color: 'var(--text-subtle)' }}>
                 <Users size={32} style={{ margin: '0 auto 10px', opacity: 0.5 }} />
                 <p style={{ margin: '0 0 6px', fontWeight: 600 }}>Owner (You)</p>
-                <p style={{ fontSize: '12px', margin: 0 }}>Add managers and staff to attribute transactions and control drawer access.</p>
+                <p style={{ fontSize: '13px', margin: 0 }}>Add managers and staff to attribute transactions and control drawer access.</p>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {staff.map(s => (
-                  <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', background: '#f9f7f3', borderRadius: '6px', border: '1px solid #eeeae4' }}>
+                  <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', background: 'var(--surface-alt)', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <strong style={{ fontSize: '13px' }}>{s.name}</strong>
+                        <strong style={{ fontSize: '14px' }}>{s.name}</strong>
                         <span style={{
-                          fontSize: '10px',
+                          fontSize: '12px',
                           textTransform: 'uppercase',
                           fontWeight: 600,
                           padding: '2px 6px',
@@ -476,10 +476,10 @@ export function Settings({
                           {s.role}
                         </span>
                       </div>
-                      {s.phone && <div style={{ fontSize: '11px', color: '#666', marginTop: '2px' }}>{s.phone}</div>}
+                      {s.phone && <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>{s.phone}</div>}
                     </div>
                     <div>
-                      <span style={{ fontSize: '11px', color: s.is_active ? '#2d6b4d' : '#888', fontWeight: 500 }}>
+                      <span style={{ fontSize: '12px', color: s.is_active ? 'var(--positive)' : 'var(--text-subtle)', fontWeight: 500 }}>
                         {s.is_active ? 'Active' : 'Inactive'}
                       </span>
                     </div>
@@ -497,14 +497,14 @@ export function Settings({
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px', padding: '20px 0' }}>
               <div className="session-icon"><UserRound size={22} /></div>
               <div>
-                <strong style={{ fontSize: '15px' }}>{user?.email}</strong>
-                <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#777' }}>
+                <strong style={{ fontSize: '16px' }}>{user?.email}</strong>
+                <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
                   Authenticated with Supabase. Role: Authenticated Merchant.
                 </p>
               </div>
             </div>
             <div className="settings-save">
-              <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#2d6b4d' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--positive)' }}>
                 <Shield size={14} /> Encrypted SSL Connection
               </span>
               <button className="secondary-button" onClick={signOut}>

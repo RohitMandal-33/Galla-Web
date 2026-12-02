@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight, X } from 'lucide-react'
-import { addKhataTransaction } from '@/lib/queries'
+import { addKhataTransaction, type KhataEntryKind } from '@/lib/queries'
+import { parseAmountToMinor } from '@/lib/ledger'
 
 interface KhataTransactionModalProps {
   partyId: string
   partyName: string
-  mode: 'udhaar' | 'payment'
+  mode: KhataEntryKind
   close: () => void
   onSaved: () => void
   currency?: string
@@ -36,31 +37,30 @@ export function KhataTransactionModal({
     return () => window.removeEventListener('keydown', handler)
   }, [close])
 
-  const isUdhaar = mode === 'udhaar'
+  // Entries that add to the balance (amber) vs. ones that settle it (green)
+  const COPY: Record<KhataEntryKind, { title: string; banner: string; confirm: string; placeholder: string; adds: boolean }> = {
+    udhaar:   { title: 'Give udhaar', banner: 'Sale on credit: they will owe you more', confirm: 'Confirm udhaar', placeholder: 'e.g. Goods given on credit', adds: true },
+    payment:  { title: 'Receive payment', banner: 'Cash received: they will owe you less', confirm: 'Confirm payment', placeholder: 'e.g. Paid via eSewa', adds: false },
+    purchase: { title: 'Bought on credit', banner: 'Purchase on credit: you will owe them more', confirm: 'Confirm purchase', placeholder: 'e.g. 5 bags of rice', adds: true },
+    pay:      { title: 'Pay them', banner: 'Cash paid: you will owe them less', confirm: 'Confirm payment', placeholder: 'e.g. Paid via bank transfer', adds: false },
+  }
+  const copy = COPY[mode]
+  const isUdhaar = copy.adds
 
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
     setError(null)
 
-    const amount = parseFloat(amountStr.replace(/,/g, ''))
-    if (isNaN(amount) || amount <= 0) {
-      setError('Please enter a valid amount greater than zero.')
+    const amountMinor = parseAmountToMinor(amountStr)
+    if (amountMinor === null) {
+      setError('Enter an amount greater than zero, like 250 or 250.50.')
       amountRef.current?.focus()
       return
     }
 
-    const amountMinor = Math.round(amount * 100)
-
     try {
       setSaving(true)
-      await addKhataTransaction({
-        party_id: partyId,
-        // Giving udhaar = money goes out to the party; receiving payment = money comes in
-        direction: isUdhaar ? 'money_out' : 'money_in',
-        amount_minor: amountMinor,
-        note: note.trim() || (isUdhaar ? 'Udhaar given' : 'Payment received'),
-        is_credit: true,
-      })
+      await addKhataTransaction({ partyId, kind: mode, amountMinor, note })
       onSaved()
       close()
     } catch (err: unknown) {
@@ -82,7 +82,7 @@ export function KhataTransactionModal({
           <div>
             <span className="eyebrow">{partyName}</span>
             <h2 id="khata-txn-title">
-              {isUdhaar ? 'Give udhaar' : 'Receive payment'}
+              {copy.title}
             </h2>
           </div>
           <button className="icon-button" onClick={close} aria-label="Close" type="button">
@@ -92,10 +92,7 @@ export function KhataTransactionModal({
 
         {/* Mode indicator */}
         <div className={`khata-txn-banner ${isUdhaar ? 'udhaar' : 'payment'}`}>
-          {isUdhaar
-            ? <><ArrowUpRight size={15} /> Giving credit — they will owe you more</>
-            : <><ArrowDownLeft size={15} /> Collecting — their balance will decrease</>
-          }
+          {isUdhaar ? <ArrowUpRight size={15} /> : <ArrowDownLeft size={15} />} {copy.banner}
         </div>
 
         {error && (
@@ -109,9 +106,10 @@ export function KhataTransactionModal({
               <span className="currency-prefix">{currency}</span>
               <input
                 ref={amountRef}
-                type="number"
-                min="0.01"
-                step="any"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                aria-label={`Amount in ${currency}`}
                 placeholder="0.00"
                 value={amountStr}
                 onChange={e => setAmountStr(e.target.value)}
@@ -126,7 +124,7 @@ export function KhataTransactionModal({
             Note (optional)
             <input
               type="text"
-              placeholder={isUdhaar ? 'e.g. Goods supplied on credit' : 'e.g. Cash received'}
+              placeholder={copy.placeholder}
               value={note}
               onChange={e => setNote(e.target.value)}
               disabled={saving}
@@ -142,8 +140,8 @@ export function KhataTransactionModal({
             {saving
               ? 'Saving…'
               : isUdhaar
-                ? <><ArrowUpRight size={15} /> Confirm udhaar</>
-                : <><ArrowDownLeft size={15} /> Confirm payment</>
+                ? <><ArrowUpRight size={15} /> {copy.confirm}</>
+                : <><ArrowDownLeft size={15} /> {copy.confirm}</>
             }
           </button>
         </form>

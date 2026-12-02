@@ -86,6 +86,7 @@ export default function AuthPage() {
             <div className="phone-frame phone-back">
               <Image
                 src="/app-screen-2.jpg"
+                priority
                 alt="Galla Stock screen"
                 fill
                 className="phone-screen-img"
@@ -96,6 +97,7 @@ export default function AuthPage() {
             <div className="phone-frame phone-front">
               <Image
                 src="/app-screen-1.jpg"
+                priority
                 alt="Galla Dashboard screen"
                 fill
                 className="phone-screen-img"

@@ -31,7 +31,6 @@ export const viewport: Viewport = {
     { media: '(prefers-color-scheme: light)', color: '#f5f2ed' },
     { media: '(prefers-color-scheme: dark)', color: '#0d1310' },
   ],
-  userScalable: false,
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -47,9 +46,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   var isDark = stored === 'dark' || (!stored && window.matchMedia('(prefers-color-scheme: dark)').matches) || (stored === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
                   if (isDark) {
                     document.documentElement.classList.add('dark');
+                    document.documentElement.classList.remove('light');
                     document.documentElement.style.colorScheme = 'dark';
                   } else {
                     document.documentElement.classList.remove('dark');
+                    document.documentElement.classList.add('light');
                     document.documentElement.style.colorScheme = 'light';
                   }
                 } catch (e) {}

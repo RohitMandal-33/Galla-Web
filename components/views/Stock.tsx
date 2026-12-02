@@ -1,33 +1,46 @@
 'use client'
 
-import { useState } from 'react'
-import { MoreHorizontal, Package, Plus, Search } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Package, PencilLine, Plus, Search } from 'lucide-react'
 import { useStockViewModel } from '@/lib/viewmodels/useStock'
-import { minorToDisplay } from '@/lib/queries'
+import { formatMoney } from '@/lib/format'
 import type { Business, InventoryItem } from '@/lib/types'
 import { Spinner } from '@/components/ui/Spinner'
+import { LoadError } from '@/components/ui/LoadError'
+import { RowMenu } from '@/components/ui/RowMenu'
 import { AddItemModal } from '@/components/modals/AddItemModal'
+import { EditStockModal } from '@/components/modals/EditStockModal'
 
-export function Stock({ business }: { business: Business | null }) {
+export function Stock({ business, initialSearch }: { business: Business | null; initialSearch?: string | null }) {
   const currency = business?.currency ?? 'NPR'
+  const minorToDisplay = (minor: number) => formatMoney(minor, currency)
   const [showAddItem, setShowAddItem] = useState(false)
-  const { items, loading, search, setSearch, filterLow, setFilterLow, filtered, totalValue, lowCount, outCount, handleItemAdded } = useStockViewModel()
+  const [editing, setEditing] = useState<InventoryItem | null>(null)
+  const { items, loading, error, reload, search, setSearch, filterLow, setFilterLow, filtered, totalValue, lowCount, outCount, handleItemAdded } = useStockViewModel()
+
+  // Opened from global search: show that item
+  useEffect(() => {
+    if (initialSearch) { setFilterLow(false); setSearch(initialSearch) }
+  }, [initialSearch]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const stockStatus = (item: InventoryItem) => {
-    if (item.current_quantity === 0) return 'Critical'
+    if (item.current_quantity <= 0) return 'Out of stock'
     if (item.current_quantity <= item.low_stock_threshold) return 'Low stock'
     return 'Healthy'
   }
 
   if (loading) return <div className="page-content"><Spinner /></div>
+  // Nothing loaded yet: don't render "0 items worth NPR 0" as if it were true
+  if (error && items.length === 0) return <div className="page-content"><LoadError onRetry={reload} /></div>
 
   return (
     <div className="page-content">
+      {error && <LoadError onRetry={reload} />}
       <div className="page-title-row">
         <div>
           <span className="eyebrow">Know what is moving</span>
           <h1>Stock<span className="title-dot">.</span></h1>
-          <p className="page-subtitle">{items.length} items in your inventory, worth {minorToDisplay(totalValue, currency)}.</p>
+          <p className="page-subtitle">{items.length} items in your inventory, worth {minorToDisplay(totalValue)} at cost.</p>
         </div>
         <button className="primary-button" onClick={() => setShowAddItem(true)}>
           <Plus size={17} /> Add item
@@ -35,8 +48,8 @@ export function Stock({ business }: { business: Business | null }) {
       </div>
 
       <div className="stock-summary">
-        <div><span>Total valuation</span><strong>{minorToDisplay(totalValue, currency)}</strong></div>
-        <div><span>Items in stock</span><strong>{items.length}</strong></div>
+        <div><span>Stock value (at cost)</span><strong>{minorToDisplay(totalValue)}</strong></div>
+        <div><span>Items</span><strong>{items.length}</strong></div>
         <div><span>Low stock alerts</span><strong className="amber-text">{lowCount}</strong></div>
         <div><span>Out of stock</span><strong className="negative">{outCount}</strong></div>
       </div>
@@ -54,15 +67,15 @@ export function Stock({ business }: { business: Business | null }) {
         </div>
         <div className="stock-table">
           <div className="stock-row stock-head">
-            <span>Item</span><span>Current stock</span><span>Cost price</span><span>Sale price</span><span>Valuation</span><span>Status</span><span />
+            <span>Item</span><span>Current stock</span><span>Cost price</span><span>Sale price</span><span>Value at cost</span><span>Status</span><span />
           </div>
           {filtered.length === 0 && (
             <div style={{ padding: '32px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-              <p style={{ margin: 0, color: '#9b9e97', fontStyle: 'italic', fontSize: '12px' }}>
+              <p style={{ margin: 0, color: 'var(--text-subtle)', fontStyle: 'italic', fontSize: '13px' }}>
                 {search ? `No items match "${search}"` : filterLow ? 'No low-stock items.' : 'No items yet. Add your first inventory item.'}
               </p>
               {!search && !filterLow && (
-                <button className="secondary-button" onClick={() => setShowAddItem(true)} style={{ fontSize: '11px', padding: '7px 11px' }}>
+                <button className="secondary-button" onClick={() => setShowAddItem(true)} style={{ fontSize: '12px', padding: '7px 11px' }}>
                   <Plus size={14} /> Add first item
                 </button>
               )}
@@ -70,7 +83,7 @@ export function Stock({ business }: { business: Business | null }) {
           )}
           {filtered.map(item => {
             const status = stockStatus(item)
-            const valuation = item.current_quantity * item.sale_price_minor
+            const valuation = item.current_quantity * item.cost_price_minor
             return (
               <div className="stock-row" key={item.id}>
                 <div className="stock-item">
@@ -78,20 +91,25 @@ export function Stock({ business }: { business: Business | null }) {
                   <strong>{item.name}</strong>
                 </div>
                 <span><strong>{item.current_quantity}</strong> <small>{item.unit}</small></span>
-                <span>{minorToDisplay(item.cost_price_minor, currency)}</span>
-                <span>{minorToDisplay(item.sale_price_minor, currency)}</span>
-                <strong>{minorToDisplay(valuation, currency)}</strong>
+                <span>{minorToDisplay(item.cost_price_minor)}</span>
+                <span>{minorToDisplay(item.sale_price_minor)}</span>
+                <strong>{minorToDisplay(valuation)}</strong>
                 <span className={`stock-status ${status === 'Healthy' ? 'healthy' : status === 'Low stock' ? 'low' : 'critical'}`}>
                   <i />{status}
                 </span>
-                <button className="more-button" aria-label={`More options for ${item.name}`}>
-                  <MoreHorizontal size={17} />
-                </button>
+                <RowMenu
+                  label={`Actions for ${item.name}`}
+                  items={[{ label: 'Update stock & prices', icon: <PencilLine size={15} />, onSelect: () => setEditing(item) }]}
+                />
               </div>
             )
           })}
         </div>
       </div>
+
+      {editing && (
+        <EditStockModal item={editing} close={() => setEditing(null)} onSaved={reload} currency={currency} />
+      )}
 
       {showAddItem && (
         <AddItemModal

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getParties, getPartyTransactions } from '@/lib/queries'
 import type { Party, Transaction } from '@/lib/types'
 
@@ -8,29 +8,40 @@ export type KhataFilter = 'all' | 'collect' | 'pay'
 
 export function useKhataViewModel() {
   const [parties, setParties] = useState<Party[]>([])
-  const [selected, setSelected] = useState(0)
-  const [partyTxns, setPartyTxns] = useState<Transaction[]>([])
+  // The selection is tracked by party id, never by list position: a realtime sync can
+  // insert or reorder parties, and a position would then silently point at someone else.
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  // Transactions are stored with the party they belong to, so one party's statement
+  // is never shown under another party's name while a fetch is in flight.
+  const [txnState, setTxnState] = useState<{ partyId: string; txns: Transaction[] } | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const [filter, setFilter] = useState<KhataFilter>('all')
   const [search, setSearch] = useState('')
 
-  const reloadParties = async () => {
-    const p = await getParties()
-    setParties(p)
-    return p
-  }
-
-  useEffect(() => {
-    reloadParties().then(() => setLoading(false))
-
-    const handleDemoChange = () => { reloadParties() }
-    window.addEventListener('galla-demo-data-changed', handleDemoChange)
-    window.addEventListener('galla-sync', handleDemoChange)
-    return () => {
-      window.removeEventListener('galla-demo-data-changed', handleDemoChange)
-      window.removeEventListener('galla-sync', handleDemoChange)
+  const reloadParties = useCallback(async () => {
+    try {
+      setParties(await getParties())
+      setError(false)
+    } catch (e) {
+      if (process.env.NODE_ENV === 'development') console.error(e)
+      setError(true)
+    } finally {
+      setLoading(false)
     }
   }, [])
+
+  useEffect(() => {
+    reloadParties()
+
+    const handleChange = () => { reloadParties() }
+    window.addEventListener('galla-demo-data-changed', handleChange)
+    window.addEventListener('galla-sync', handleChange)
+    return () => {
+      window.removeEventListener('galla-demo-data-changed', handleChange)
+      window.removeEventListener('galla-sync', handleChange)
+    }
+  }, [reloadParties])
 
   const filteredParties = useMemo(() => {
     let list = parties
@@ -40,51 +51,40 @@ export function useKhataViewModel() {
     return list
   }, [parties, filter, search])
 
+  // Fall back to the first visible party when nothing is selected, or the selected
+  // party is filtered out or no longer exists.
+  const party: Party | undefined = filteredParties.find(p => p.id === selectedId) ?? filteredParties[0]
+  const partyId = party?.id
+
+  // Refetch the statement when the party changes, and whenever the party list
+  // reloads (a sync or a new entry may have added transactions).
+  useEffect(() => {
+    if (!partyId) return
+    let cancelled = false
+    getPartyTransactions(partyId)
+      .then(txns => { if (!cancelled) setTxnState({ partyId, txns }) })
+      .catch(e => {
+        if (cancelled) return
+        if (process.env.NODE_ENV === 'development') console.error(e)
+        setError(true)
+      })
+    return () => { cancelled = true }
+  }, [partyId, parties])
+
+  const partyTxns = partyId && txnState?.partyId === partyId ? txnState.txns : []
+
   const handlePartyAdded = (newParty: Party) => {
-    setParties(prev => {
-      const filtered = prev.filter(p => p.id !== newParty.id)
-      return [newParty, ...filtered].sort((a, b) => a.name.localeCompare(b.name))
-    })
+    setParties(prev =>
+      [newParty, ...prev.filter(p => p.id !== newParty.id)].sort((a, b) => a.name.localeCompare(b.name))
+    )
     setFilter('all')
     setSearch('')
-    // In sorted list, find the index of newParty
-    setTimeout(() => {
-      setParties(curr => {
-        const idx = curr.findIndex(p => p.id === newParty.id)
-        if (idx >= 0) setSelected(idx)
-        return curr
-      })
-    }, 0)
-  }
-
-  useEffect(() => {
-    if (filteredParties.length === 0) {
-      setPartyTxns([])
-      return
-    }
-    const currentParty = filteredParties[selected] ?? filteredParties[0]
-    if (!currentParty) {
-      setPartyTxns([])
-      return
-    }
-    getPartyTransactions(currentParty.id).then(setPartyTxns)
-  }, [filteredParties, selected])
-
-  const party = filteredParties[selected]
-
-  const reloadParty = async (partyId: string) => {
-    // Reload full list so balance updates
-    const p = await getParties()
-    setParties(p)
-    // Reload transactions for the given party
-    const txns = await getPartyTransactions(partyId)
-    setPartyTxns(txns)
+    setSelectedId(newParty.id)
   }
 
   return {
     parties,
-    selected,
-    setSelected,
+    setSelectedId,
     filter,
     setFilter,
     search,
@@ -93,8 +93,8 @@ export function useKhataViewModel() {
     party,
     partyTxns,
     loading,
+    error,
     reloadParties,
     handlePartyAdded,
-    reloadParty,
   }
 }

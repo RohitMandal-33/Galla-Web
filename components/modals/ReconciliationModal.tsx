@@ -18,12 +18,18 @@ export function ReconciliationModal({
   onSuccess,
 }: ReconciliationModalProps) {
   const [expected, setExpected] = useState(expectedCashMinor ?? 0)
+  // Saving before the expected cash is known would book the whole count as a discrepancy
+  const [expectedReady, setExpectedReady] = useState(expectedCashMinor !== undefined)
 
   useEffect(() => {
     if (expectedCashMinor !== undefined) {
       setExpected(expectedCashMinor)
+      setExpectedReady(true)
     } else {
-      getDashboardKPIs(currency).then(k => setExpected(k.cashInHand))
+      setExpectedReady(false)
+      getDashboardKPIs(currency)
+        .then(k => { setExpected(k.cashInHand); setExpectedReady(true) })
+        .catch(() => setError("Couldn't load your expected cash. Check your connection and reopen this window."))
     }
   }, [expectedCashMinor, currency])
 
@@ -65,6 +71,7 @@ export function ReconciliationModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!expectedReady) return
     setError(null)
     setSaving(true)
 
@@ -92,28 +99,28 @@ export function ReconciliationModal({
       >
         <div className="modal-head">
           <div>
-            <span className="eyebrow" style={{ color: '#7b877e' }}>End of day / Shift check</span>
+            <span className="eyebrow" style={{ color: 'var(--text-subtle)' }}>End of day / Shift check</span>
             <h2 style={{ fontSize: '20px' }}>Reconcile Cash Drawer</h2>
           </div>
           <button className="icon-button" onClick={onClose} type="button">✕</button>
         </div>
 
         {error && (
-          <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '10px 14px', borderRadius: '6px', marginBottom: '14px', fontSize: '13px' }}>
+          <div style={{ background: 'var(--negative-bg)', border: '1px solid var(--negative-border)', color: 'var(--negative)', padding: '10px 14px', borderRadius: '6px', marginBottom: '14px', fontSize: '14px' }}>
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit}>
           {/* Expected Drawer Balance */}
-          <div style={{ background: '#f6f4ef', padding: '14px 16px', borderRadius: '8px', marginBottom: '18px', border: '1px solid #eae5db', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ background: 'var(--surface-sunken)', padding: '14px 16px', borderRadius: '8px', marginBottom: '18px', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <span style={{ fontSize: '11px', color: '#7a857e', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Expected system cash</span>
-              <strong style={{ display: 'block', fontSize: '18px', color: '#20342b' }}>
+              <span style={{ fontSize: '12px', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Expected system cash</span>
+              <strong style={{ display: 'block', fontSize: '18px', color: 'var(--foreground)' }}>
                 {currency} {(expected / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </strong>
             </div>
-            <span style={{ fontSize: '11px', background: '#edf5ee', color: '#2d6b4d', padding: '4px 8px', borderRadius: '4px', fontWeight: 600 }}>
+            <span style={{ fontSize: '12px', background: 'var(--positive-bg)', color: 'var(--positive)', padding: '4px 8px', borderRadius: '4px', fontWeight: 600 }}>
               Live KPI
             </span>
           </div>
@@ -152,13 +159,13 @@ export function ReconciliationModal({
             </label>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
-              <span style={{ fontSize: '11px', textTransform: 'uppercase', color: '#7b877e', letterSpacing: '0.05em' }}>
+              <span style={{ fontSize: '12px', textTransform: 'uppercase', color: 'var(--text-subtle)', letterSpacing: '0.05em' }}>
                 Denomination breakdown
               </span>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                 {[1000, 500, 100, 50, 20, 10, 5].map(val => (
-                  <div key={val} style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#faf8f5', padding: '6px 10px', borderRadius: '6px', border: '1px solid #e8e3d8' }}>
-                    <span style={{ fontSize: '12px', fontWeight: 600, width: '45px', color: '#333' }}>
+                  <div key={val} style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--surface-alt)', padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border)' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 600, width: '45px', color: 'var(--foreground)' }}>
                       {val} ×
                     </span>
                     <input
@@ -167,12 +174,12 @@ export function ReconciliationModal({
                       placeholder="0"
                       value={denominations[val] || ''}
                       onChange={e => handleDenomChange(val, e.target.value)}
-                      style={{ padding: '6px', textAlign: 'center', width: '100%', fontSize: '12px' }}
+                      style={{ padding: '6px', textAlign: 'center', width: '100%', fontSize: '13px' }}
                     />
                   </div>
                 ))}
               </div>
-              <div style={{ textAlign: 'right', fontSize: '12px', color: '#666', marginTop: '4px' }}>
+              <div style={{ textAlign: 'right', fontSize: '13px', color: 'var(--text-muted)', marginTop: '4px' }}>
                 Counted: <strong>{currency} {(denomTotalMinor / 100).toFixed(2)}</strong>
               </div>
             </div>
@@ -183,26 +190,26 @@ export function ReconciliationModal({
             padding: '14px',
             borderRadius: '8px',
             marginBottom: '16px',
-            background: isMatch ? '#eaf5ed' : discrepancyMinor < 0 ? '#fdf2f0' : '#fcf6e8',
-            border: `1px solid ${isMatch ? '#bde2c8' : discrepancyMinor < 0 ? '#f6c7c0' : '#fae6b8'}`,
+            background: isMatch ? 'var(--positive-bg)' : discrepancyMinor < 0 ? 'var(--negative-bg)' : 'var(--warning-bg)',
+            border: `1px solid ${isMatch ? 'var(--positive-border)' : discrepancyMinor < 0 ? 'var(--negative-border)' : 'var(--warning-border)'}`,
             display: 'flex',
             alignItems: 'center',
             gap: '12px',
           }}>
             {isMatch ? (
-              <CheckCircle2 size={24} style={{ color: '#2d6b4d', flexShrink: 0 }} />
+              <CheckCircle2 size={24} style={{ color: 'var(--positive)', flexShrink: 0 }} />
             ) : (
-              <AlertCircle size={24} style={{ color: discrepancyMinor < 0 ? '#b45f50' : '#b08b30', flexShrink: 0 }} />
+              <AlertCircle size={24} style={{ color: discrepancyMinor < 0 ? 'var(--negative)' : 'var(--warning)', flexShrink: 0 }} />
             )}
             <div>
-              <div style={{ fontSize: '13px', fontWeight: 600, color: isMatch ? '#226b42' : discrepancyMinor < 0 ? '#992d1c' : '#886208' }}>
+              <div style={{ fontSize: '14px', fontWeight: 600, color: isMatch ? 'var(--positive)' : discrepancyMinor < 0 ? 'var(--negative)' : 'var(--warning)' }}>
                 {isMatch
                   ? 'Drawer balances perfectly'
                   : discrepancyMinor < 0
                   ? `Shortage of ${currency} ${(Math.abs(discrepancyMinor) / 100).toFixed(2)}`
                   : `Surplus of ${currency} ${(discrepancyMinor / 100).toFixed(2)}`}
               </div>
-              <div style={{ fontSize: '11px', color: '#666', marginTop: '2px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
                 {isMatch
                   ? 'Counted cash equals system recorded cash.'
                   : 'An automatic adjustment transaction will record this discrepancy in your ledger.'}
@@ -222,7 +229,7 @@ export function ReconciliationModal({
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || !expectedReady}
             className="primary-button full-button"
             style={{ marginTop: '16px' }}
           >
